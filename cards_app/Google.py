@@ -8,7 +8,7 @@ import requests
 import streamlit as st
 
 BRAND_NAME = (
-    "𝓵𝓾𝒾ş 𝕄Ｏηģⓔ 𝓝卂𝐑ⓥ𝐀𝕖𝐳 🇨🇷 🤙 🤖 AI + Tech, Made Simple 🌎 EN • ES • Spanglish 🎬"
+    "𝓵𝓾𝒾ş 𝕄Ｏηģⓔ 𝓝卂𝐑ⓥ𝐀𝕖𝐳"
 )
 LEAD_IN = "Created by"  # Swap with: "by", "App & archive by", "Built & shared by", or "From the desk of"
 
