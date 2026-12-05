@@ -7,10 +7,13 @@ import polars as pl
 import requests
 import streamlit as st
 
+BRAND_NAME = "𝓵𝓾𝒾ş 𝕄Ｏηģⓔ 𝓝卂𝐑ⓥ𝐀𝕖𝐳"
+
 st.set_page_config(
-    page_title="Sports Card Dashboard", page_icon="🏎️", layout="wide"
+    page_title=f"Sports Card Dashboard | {BRAND_NAME}", page_icon="🏎️", layout="wide"
 )
 st.title("🏎️ Sports Card Collection Board")
+st.caption(f"Curated & built by {BRAND_NAME}")
 
 sheet_id = "121WYq0sNSxhR2r_Tb_OPNHdrRwyR9KRC6e1pokCwsLQ"
 csv_url = f"https://docs.google.com/spreadsheets/d/{sheet_id}/gviz/tq?tqx=out:csv&sheet=Inventory_Log"
@@ -26,9 +29,11 @@ def get_gspread_client():
     ]
     creds_path = "credentials.json"
     if not os.path.exists(creds_path):
-        st.error(f"Missing '{creds_path}'! Please place your Google Cloud credentials JSON file in the project folder.")
+        st.error(
+            f"Missing '{creds_path}'! Please place your Google Cloud credentials JSON file in the project folder."
+        )
         st.stop()
-        
+
     creds = google.oauth2.service_account.Credentials.from_service_account_file(
         creds_path, scopes=SCOPES
     )
@@ -159,6 +164,8 @@ if os.path.exists(parquet_cache):
         f"⚡ Connected via Polars\n📦 Parquet Cache: {file_size_kb:.1f} KB"
     )
 
+st.sidebar.markdown(f"**Curated by:** {BRAND_NAME}")
+
 # --- SIDEBAR: SAFE APPEND NEW CARD FORM ---
 st.sidebar.header("📥 Add New Card")
 with st.sidebar.expander("Safe Append Form"):
@@ -203,9 +210,7 @@ with st.sidebar.expander("Safe Append Form"):
                         est_value=new_est_val,
                         notes=new_notes,
                     )
-                    st.success(
-                        f"Successfully appended {new_player} (#{new_card_num})!"
-                    )
+                    st.success(f"Successfully appended {new_player} (#{new_card_num})!")
                     st.rerun()
                 except Exception as e:
                     st.error(f"Error appending card: {e}")
@@ -216,9 +221,9 @@ st.sidebar.markdown("---")
 st.sidebar.header("Filter Collection")
 
 show_hof_rc_only = st.sidebar.checkbox(
-    "⭐ Show HOF & RC Cards Only", 
+    "⭐ Show HOF & RC Cards Only",
     value=False,
-    help="Instantly filter view to show only in-stock Hall of Fame and Rookie cards."
+    help="Instantly filter view to show only in-stock Hall of Fame and Rookie cards.",
 )
 
 sports_list = []
@@ -241,7 +246,7 @@ selected_tags = st.sidebar.multiselect(
     "Filter by Tags (Notes):",
     options=available_tags,
     default=[],
-    help="Select tags to filter records containing specific attributes like Rookie (RC) or Hall of Fame (HOF)."
+    help="Select tags to filter records containing specific attributes like Rookie (RC) or Hall of Fame (HOF).",
 )
 
 search_query = st.sidebar.text_input("Search Player, Set, or Notes:").strip()
@@ -271,7 +276,7 @@ if selected_tags:
     combined_tag_filter = tag_conditions[0]
     for cond in tag_conditions[1:]:
         combined_tag_filter = combined_tag_filter | cond
-        
+
     filtered_df = filtered_df.filter(combined_tag_filter)
 
 if search_query:
@@ -283,7 +288,9 @@ if search_query:
     )
 
 # --- MAIN INVENTORY VIEW & METRICS ---
-total_entries = int(filtered_df["Qty"].sum()) if "Qty" in filtered_df.columns else len(filtered_df)
+total_entries = (
+    int(filtered_df["Qty"].sum()) if "Qty" in filtered_df.columns else len(filtered_df)
+)
 total_val = (
     filtered_df["Total Value_Num"].sum()
     if "Total Value_Num" in filtered_df.columns
@@ -308,23 +315,27 @@ if len(filtered_df) > 0:
         .otherwise(pl.lit("Standard Inventory"))
         .alias("Card Tier")
     )
-    
+
     tier_summary = (
         chart_df.group_by("Card Tier")
-        .agg([
-            pl.col("Total Value_Num").sum().alias("Total Value ($)"),
-            pl.len().alias("Card Quantity")
-        ])
+        .agg(
+            [
+                pl.col("Total Value_Num").sum().alias("Total Value ($)"),
+                pl.len().alias("Card Quantity"),
+            ]
+        )
         .sort("Total Value ($)", descending=True)
         .to_pandas()
     )
 
-    with st.expander("📊 Collection Breakdown by Tier (Quantities & Values)", expanded=False):
+    with st.expander(
+        "📊 Collection Breakdown by Tier (Quantities & Values)", expanded=False
+    ):
         st.bar_chart(
             data=tier_summary,
             x="Card Tier",
             y=["Total Value ($)", "Card Quantity"],
-            use_container_width=True
+            use_container_width=True,
         )
         st.dataframe(tier_summary, use_container_width=True, hide_index=True)
 
