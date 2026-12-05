@@ -7,13 +7,16 @@ import polars as pl
 import requests
 import streamlit as st
 
-BRAND_NAME = "𝓵𝓾𝒾ş 𝕄Ｏηģⓔ 𝓝卂𝐑ⓥ𝐀𝕖𝐳"
+BRAND_NAME = (
+    "𝓵𝓾𝒾ş 𝕄Ｏηģⓔ 𝓝卂𝐑ⓥ𝐀𝕖𝐳 🇨🇷 🤙 🤖 AI + Tech, Made Simple 🌎 EN • ES • Spanglish 🎬"
+)
+LEAD_IN = "Created by"  # Swap with: "by", "App & archive by", "Built & shared by", or "From the desk of"
 
 st.set_page_config(
     page_title=f"Sports Card Dashboard | {BRAND_NAME}", page_icon="🏎️", layout="wide"
 )
 st.title("🏎️ Sports Card Collection Board")
-st.caption(f"Curated & built by {BRAND_NAME}")
+st.caption(f"{LEAD_IN} {BRAND_NAME}")
 
 sheet_id = "121WYq0sNSxhR2r_Tb_OPNHdrRwyR9KRC6e1pokCwsLQ"
 csv_url = f"https://docs.google.com/spreadsheets/d/{sheet_id}/gviz/tq?tqx=out:csv&sheet=Inventory_Log"
@@ -164,7 +167,7 @@ if os.path.exists(parquet_cache):
         f"⚡ Connected via Polars\n📦 Parquet Cache: {file_size_kb:.1f} KB"
     )
 
-st.sidebar.markdown(f"**Curated by:** {BRAND_NAME}")
+st.sidebar.markdown(f"**{LEAD_IN}:** {BRAND_NAME}")
 
 # --- SIDEBAR: SAFE APPEND NEW CARD FORM ---
 st.sidebar.header("📥 Add New Card")
