@@ -7,23 +7,35 @@ import polars as pl
 import requests
 import streamlit as st
 
-BRAND_NAME = (
-    "𝓵𝓾𝒾ş 𝕄Ｏηģⓔ 𝓝卂𝐑ⓥ𝐀𝕖𝐳"
-)
-LEAD_IN = "Created by"  # Swap with: "by", "App & archive by", "Built & shared by", or "From the desk of"
+BRAND_NAME = "𝓵𝓾𝒾ş 𝕄Ｏηģⓔ 𝓝卂𝐑ⓥ𝐀𝕖𝐳"
+PROFILE_NAME = "Luis Monge Narvaez"
+LEAD_IN = "Created by"
+BANNER_IMAGE_PATH = "profile_banner.jpg"
+BANNER_WIDTH = 420
+ADMIN_PASSCODE = "2026"
+FB_MARKETPLACE_URL = ""
 
 st.set_page_config(
-    page_title=f"Sports Card Dashboard | {BRAND_NAME}", page_icon="🏎️", layout="wide"
+    page_title=f"Sports Card Dashboard | {PROFILE_NAME}",
+    page_icon="⚾",
+    layout="wide",
 )
-st.title("🏎️ Sports Card Collection Board")
-st.caption(f"{LEAD_IN} {BRAND_NAME}")
+
+if os.path.exists(BANNER_IMAGE_PATH):
+    st.image(BANNER_IMAGE_PATH, width=BANNER_WIDTH)
+else:
+    st.info(
+        f"Tip: Add `{BANNER_IMAGE_PATH}` next to `Google.py` to show your Facebook banner or profile photo here."
+    )
+
+st.title("⚾ Sports Card Collection Board")
+st.caption(f"{LEAD_IN} **{PROFILE_NAME}** (`{BRAND_NAME}`)")
 
 sheet_id = "121WYq0sNSxhR2r_Tb_OPNHdrRwyR9KRC6e1pokCwsLQ"
 csv_url = f"https://docs.google.com/spreadsheets/d/{sheet_id}/gviz/tq?tqx=out:csv&sheet=Inventory_Log"
 parquet_cache = "inventory_cache.parquet"
 
 
-# --- 1. GOOGLE SHEETS AUTHENTICATION & SAFE APPEND ---
 @st.cache_resource
 def get_gspread_client():
     SCOPES = [
@@ -53,7 +65,6 @@ def safe_add_card(
     est_value: float,
     notes: str = "",
 ):
-    """Safely appends a new card entry to the bottom of Inventory_Log."""
     client = get_gspread_client()
     worksheet = client.open_by_key(sheet_id).worksheet("Inventory_Log")
 
@@ -66,7 +77,7 @@ def safe_add_card(
         str(team),
         str(sport),
         est_val_formatted,
-        "",  # Let spreadsheet formula calculate Total Value
+        "",
         str(notes),
     ]
 
@@ -74,7 +85,6 @@ def safe_add_card(
     st.cache_data.clear()
 
 
-# --- 2. FAST READ & CACHE VIA POLARS (PURE SPREADSHEET READ) ---
 @st.cache_data(ttl=60)
 def load_and_cache_data():
     response = requests.get(csv_url)
@@ -128,7 +138,6 @@ def load_and_cache_data():
     else:
         df = df.with_columns(pl.lit(0.0).alias("Qty"))
 
-    # --- READ ESTIMATE VALUE DIRECTLY FROM SHEET ---
     if "Estimate Value" in df.columns:
         df = df.with_columns(
             pl.col("Estimate Value")
@@ -141,7 +150,6 @@ def load_and_cache_data():
     else:
         df = df.with_columns(pl.lit(0.0).alias("Estimate_Value_Num"))
 
-    # --- READ TOTAL VALUE DIRECTLY FROM SHEET ---
     if "Total Value" in df.columns:
         df = df.with_columns(
             pl.col("Total Value")
@@ -160,63 +168,63 @@ def load_and_cache_data():
 
 df = load_and_cache_data()
 
-# Status indicator
-if os.path.exists(parquet_cache):
-    file_size_kb = os.path.getsize(parquet_cache) / 1024
-    st.sidebar.success(
-        f"⚡ Connected via Polars\n📦 Parquet Cache: {file_size_kb:.1f} KB"
+# --- BUYER-FACING SIDEBAR STATUS & PASSWORD-PROTECTED ADMIN ---
+st.sidebar.success("🟢 Live Collection Status — Updated Daily")
+st.sidebar.markdown(f"**{LEAD_IN}:** {PROFILE_NAME} (`{BRAND_NAME}`)")
+st.sidebar.caption("Se habla español — mensajes bienvenidos")
+
+with st.sidebar.expander("Seller Admin (Add Card)"):
+    passcode_input = st.text_input(
+        "Admin Passcode:", type="password", key="admin_passcode_input"
     )
+    if passcode_input == ADMIN_PASSCODE:
+        with st.form("add_card_form", clear_on_submit=True):
+            new_card_num = st.text_input("Card Number #:", value="")
+            new_set_name = st.text_input("Set Name:", value="")
+            new_qty = st.number_input("Quantity:", min_value=1, value=1, step=1)
+            new_player = st.text_input("Player Name:", value="")
+            new_team = st.text_input("Team:", value="")
 
-st.sidebar.markdown(f"**{LEAD_IN}:** {BRAND_NAME}")
-
-# --- SIDEBAR: SAFE APPEND NEW CARD FORM ---
-st.sidebar.header("📥 Add New Card")
-with st.sidebar.expander("Safe Append Form"):
-    with st.form("add_card_form", clear_on_submit=True):
-        new_card_num = st.text_input("Card Number #:", value="")
-        new_set_name = st.text_input("Set Name:", value="")
-        new_qty = st.number_input("Quantity:", min_value=1, value=1, step=1)
-        new_player = st.text_input("Player Name:", value="")
-        new_team = st.text_input("Team:", value="")
-
-        existing_sports = (
-            sorted(
-                [
-                    s
-                    for s in df["Sport"].unique().to_list()
-                    if s is not None and str(s).strip() != ""
-                ]
+            existing_sports = (
+                sorted(
+                    [
+                        s
+                        for s in df["Sport"].unique().to_list()
+                        if s is not None and str(s).strip() != ""
+                    ]
+                )
+                if "Sport" in df.columns
+                else ["MLB", "NFL", "NBA", "NHL"]
             )
-            if "Sport" in df.columns
-            else ["MLB", "NFL", "NBA", "NHL"]
-        )
-        new_sport = st.selectbox("Sport:", options=existing_sports)
-        new_est_val = st.number_input(
-            "Estimated Value ($):", min_value=0.0, value=0.15, step=0.05
-        )
-        new_notes = st.text_input("Notes / Tags (e.g. RC, HOF, VAR):", value="")
+            new_sport = st.selectbox("Sport:", options=existing_sports)
+            new_est_val = st.number_input(
+                "Estimated Value ($):", min_value=0.0, value=0.15, step=0.05
+            )
+            new_notes = st.text_input("Notes / Tags (e.g. RC, HOF, VAR):", value="")
 
-        submit_btn = st.form_submit_button("Append to Google Sheets")
+            submit_btn = st.form_submit_button("Append to Google Sheets")
 
-        if submit_btn:
-            if not new_card_num or not new_set_name or not new_player:
-                st.error("Please fill in Card Number, Set Name, and Player Name.")
-            else:
-                try:
-                    safe_add_card(
-                        card_number=new_card_num,
-                        set_name=new_set_name,
-                        qty=new_qty,
-                        player=new_player,
-                        team=new_team,
-                        sport=new_sport,
-                        est_value=new_est_val,
-                        notes=new_notes,
-                    )
-                    st.success(f"Successfully appended {new_player} (#{new_card_num})!")
-                    st.rerun()
-                except Exception as e:
-                    st.error(f"Error appending card: {e}")
+            if submit_btn:
+                if not new_card_num or not new_set_name or not new_player:
+                    st.error("Please fill in Card Number, Set Name, and Player Name.")
+                else:
+                    try:
+                        safe_add_card(
+                            card_number=new_card_num,
+                            set_name=new_set_name,
+                            qty=new_qty,
+                            player=new_player,
+                            team=new_team,
+                            sport=new_sport,
+                            est_value=new_est_val,
+                            notes=new_notes,
+                        )
+                        st.success(f"Successfully appended {new_player} (#{new_card_num})!")
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"Error appending card: {e}")
+    elif passcode_input:
+        st.error("Incorrect passcode.")
 
 st.sidebar.markdown("---")
 
@@ -257,7 +265,6 @@ search_query = st.sidebar.text_input("Search Player, Set, or Notes:").strip()
 # --- FILTERING LOGIC ---
 filtered_df = df
 
-# Permanently enforce showing only in-stock cards (Qty > 0)
 if "Qty" in filtered_df.columns:
     filtered_df = filtered_df.filter(pl.col("Qty") > 0)
 
@@ -290,7 +297,6 @@ if search_query:
         | pl.col("Notes").str.to_lowercase().str.contains(q_lower, literal=True)
     )
 
-# --- MAIN INVENTORY VIEW & METRICS ---
 total_entries = (
     int(filtered_df["Qty"].sum()) if "Qty" in filtered_df.columns else len(filtered_df)
 )
@@ -300,13 +306,92 @@ total_val = (
     else 0.0
 )
 
+# --- AUTOMATED SET NAME & ENTIRE COLLECTION INQUIRY GENERATOR ---
+st.markdown("---")
+st.subheader("💬 Lot or Collection Inquiry")
+
+ALL_KEY = "Entire Collection (All)"
+set_summary_map = {}
+
+if len(filtered_df) > 0 and "Set Name" in filtered_df.columns:
+    grouped_sets = (
+        filtered_df.filter(pl.col("Set Name") != "")
+        .group_by("Set Name")
+        .agg(
+            [
+                pl.col("Qty").sum().alias("set_qty"),
+                pl.col("Total Value_Num").sum().alias("set_val"),
+            ]
+        )
+        .sort("Set Name")
+    )
+
+    for row in grouped_sets.iter_rows(named=True):
+        s_name = row["Set Name"]
+        s_qty = int(row["set_qty"])
+        s_val = float(row["set_val"])
+        label = f"Set Name : {s_name} ({s_qty:,} cards — ${s_val:,.2f})"
+        set_summary_map[label] = f"Set Name : {s_name} ({s_qty:,} cards — ${s_val:,.2f})"
+
+all_label = f"{ALL_KEY} ({total_entries:,} cards — ${total_val:,.2f})"
+inquiry_choices = [all_label] + list(set_summary_map.keys())
+
+inq_col1, inq_col2 = st.columns([2, 1])
+with inq_col1:
+    selected_choice = st.selectbox(
+        "Select Set or Entire Collection:",
+        options=inquiry_choices,
+    )
+with inq_col2:
+    inquiry_action = st.radio(
+        "Action:",
+        options=["Request Hold", "Make Cash Offer"],
+        horizontal=True,
+    )
+
+offer_text = ""
+if inquiry_action == "Make Cash Offer":
+    offer_amount = st.text_input(
+        "Your Offer (optional, Here):",
+        value="",
+    ).strip()
+    if offer_amount:
+        offer_text = f" My offer is {offer_amount}."
+
+if selected_choice == all_label:
+    target_desc = f"Entire Collection (All) ({total_entries:,} cards — ${total_val:,.2f})"
+else:
+    target_desc = set_summary_map[selected_choice]
+
+if inquiry_action == "Request Hold":
+    generated_dm = (
+        f"Hi Luis , interested in placing a hold on {target_desc} . "
+        f"Let me know if it's available"
+    )
+else:
+    generated_dm = (
+        f"Hi Luis , interested in {target_desc} .{offer_text} "
+        f"Let me know if it's available"
+    )
+
+st.text_area(
+    "Copy and paste this message to send on Facebook:",
+    value=generated_dm,
+    height=80,
+)
+
+if FB_MARKETPLACE_URL.strip():
+    st.link_button("Open Facebook Marketplace Listing", FB_MARKETPLACE_URL.strip())
+
+# --- MAIN INVENTORY VIEW & METRICS ---
+st.markdown("---")
+
 col1, col2 = st.columns(2)
 col1.metric("In-Stock Cards", f"{total_entries:,}")
 col2.metric("Estimated Sale Value", f"${total_val:,.2f}")
 
 st.markdown("---")
 
-# --- VALUE BREAKDOWN GRAPHIC & SUMMARY (HIDDEN INSIDE EXPANDER) ---
 if len(filtered_df) > 0:
     chart_df = filtered_df.with_columns(
         pl.when(pl.col("Notes").str.contains(r"\bRC\b", literal=False))
