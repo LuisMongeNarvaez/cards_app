@@ -17,6 +17,7 @@ DEFAULT_FB_MARKETPLACE_URL = "https://www.facebook.com/marketplace/profile/10000
 SET_MARKETPLACE_URLS = {
     "1964 Topps Baseball": "https://www.facebook.com/share/18cFz3gL6Z/",
     "1968 Topps Baseball": "https://www.facebook.com/share/1R2tidWx9V/",
+    "1969 Topps Baseball": "https://www.facebook.com/share/1A22p1uCJE/",
 }
 
 st.set_page_config(
@@ -29,7 +30,8 @@ if os.path.exists(BANNER_IMAGE_PATH):
     st.image(BANNER_IMAGE_PATH, width=BANNER_WIDTH)
 else:
     st.info(
-        f"Tip: Add `{BANNER_IMAGE_PATH}` next to `Google.py` to show your Facebook banner or profile photo here."
+        f"Tip: Add `{BANNER_IMAGE_PATH}` next to `Google.py` to show your 
+        book banner or profile photo here."
     )
 
 st.title("⚾ Sports Card Collection Board")
