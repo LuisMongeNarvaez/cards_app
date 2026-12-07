@@ -13,7 +13,11 @@ LEAD_IN = "Created by"
 BANNER_IMAGE_PATH = "profile_banner.jpg"
 BANNER_WIDTH = 420
 ADMIN_PASSCODE = "2026"
-FB_MARKETPLACE_URL = ""
+DEFAULT_FB_MARKETPLACE_URL = "https://www.facebook.com/marketplace/profile/100007841508125/"
+SET_MARKETPLACE_URLS = {
+    "1964 Topps Baseball": "https://www.facebook.com/share/18cFz3gL6Z/",
+    "1968 Topps Baseball": "https://www.facebook.com/share/1R2tidWx9V/",
+}
 
 st.set_page_config(
     page_title=f"Sports Card Dashboard | {PROFILE_NAME}",
@@ -312,6 +316,7 @@ st.subheader("💬 Lot or Collection Inquiry")
 
 ALL_KEY = "Entire Collection (All)"
 set_summary_map = {}
+choice_to_set_name = {}
 
 if len(filtered_df) > 0 and "Set Name" in filtered_df.columns:
     grouped_sets = (
@@ -331,9 +336,11 @@ if len(filtered_df) > 0 and "Set Name" in filtered_df.columns:
         s_qty = int(row["set_qty"])
         s_val = float(row["set_val"])
         label = f"Set Name : {s_name} ({s_qty:,} cards — ${s_val:,.2f})"
-        set_summary_map[label] = f"Set Name : {s_name} ({s_qty:,} cards — ${s_val:,.2f})"
+        set_summary_map[label] = label
+        choice_to_set_name[label] = s_name
 
 all_label = f"{ALL_KEY} ({total_entries:,} cards — ${total_val:,.2f})"
+choice_to_set_name[all_label] = None
 inquiry_choices = [all_label] + list(set_summary_map.keys())
 
 inq_col1, inq_col2 = st.columns([2, 1])
@@ -352,7 +359,7 @@ with inq_col2:
 offer_text = ""
 if inquiry_action == "Make Cash Offer":
     offer_amount = st.text_input(
-        "Your Offer (optional, Here):",
+        "Your Offer (optional, e.g. $65 or $1,200):",
         value="",
     ).strip()
     if offer_amount:
@@ -380,8 +387,15 @@ st.text_area(
     height=80,
 )
 
-if FB_MARKETPLACE_URL.strip():
-    st.link_button("Open Facebook Marketplace Listing", FB_MARKETPLACE_URL.strip())
+selected_set_name = choice_to_set_name.get(selected_choice)
+active_fb_url = (
+    SET_MARKETPLACE_URLS.get(selected_set_name, DEFAULT_FB_MARKETPLACE_URL).strip()
+    if selected_set_name
+    else DEFAULT_FB_MARKETPLACE_URL.strip()
+)
+
+if active_fb_url:
+    st.link_button("Open Facebook Marketplace Listing", active_fb_url)
 
 # --- MAIN INVENTORY VIEW & METRICS ---
 st.markdown("---")
