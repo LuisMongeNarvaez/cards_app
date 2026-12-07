@@ -30,8 +30,7 @@ if os.path.exists(BANNER_IMAGE_PATH):
     st.image(BANNER_IMAGE_PATH, width=BANNER_WIDTH)
 else:
     st.info(
-        f"Tip: Add `{BANNER_IMAGE_PATH}` next to `Google.py` to show your 
-        book banner or profile photo here."
+        f"Tip: Add `{BANNER_IMAGE_PATH}` next to `Google.py` to show your Facebook banner or profile photo here."
     )
 
 st.title("⚾ Sports Card Collection Board")
