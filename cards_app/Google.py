@@ -233,27 +233,13 @@ with st.sidebar.expander("Seller Admin (Add Card)"):
 
 st.sidebar.markdown("---")
 
-# --- SIDEBAR: FILTERS ---
+# --- SIDEBAR: ADDITIONAL FILTERS ---
 st.sidebar.header("Filter Collection")
 
 show_hof_rc_only = st.sidebar.checkbox(
     "⭐ Show HOF & RC Cards Only",
     value=False,
     help="Instantly filter view to show only in-stock Hall of Fame and Rookie cards.",
-)
-
-sports_list = []
-if "Sport" in df.columns:
-    sports_list = sorted(
-        [
-            s
-            for s in df["Sport"].unique().to_list()
-            if s is not None and str(s).strip() != ""
-        ]
-    )
-
-selected_sports = st.sidebar.multiselect(
-    "Select Sport:", options=sports_list, default=sports_list
 )
 
 st.sidebar.subheader("🏷️ Tag / Attribute Filter")
@@ -267,21 +253,43 @@ selected_tags = st.sidebar.multiselect(
 
 search_query = st.sidebar.text_input("Search Player, Set, or Notes:").strip()
 
-# --- FILTERING LOGIC ---
-filtered_df = df
+# --- BASE IN-STOCK INVENTORY (ALL SPORTS) ---
+base_in_stock_df = df.filter(pl.col("Qty") > 0) if "Qty" in df.columns else df
 
-if "Qty" in filtered_df.columns:
-    filtered_df = filtered_df.filter(pl.col("Qty") > 0)
+sports_list = []
+if "Sport" in base_in_stock_df.columns:
+    sports_list = sorted(
+        [
+            s
+            for s in base_in_stock_df["Sport"].unique().to_list()
+            if s is not None and str(s).strip() != ""
+        ]
+    )
+
+# --- MAIN SCREEN: SPORT SELECTION FILTER ---
+st.markdown("---")
+st.subheader("🏟️ Select Sport")
+
+sport_options = ["All"] + sports_list
+default_sport = "MLB" if "MLB" in sports_list else "All"
+
+selected_sport = st.segmented_control(
+    "Browse by Sport",
+    options=sport_options,
+    default=default_sport,
+    label_visibility="collapsed",
+)
+
+# --- FILTERING LOGIC FOR ACTIVE VIEW ---
+filtered_df = base_in_stock_df
+
+if selected_sport and selected_sport != "All" and "Sport" in filtered_df.columns:
+    filtered_df = filtered_df.filter(pl.col("Sport") == selected_sport)
 
 if show_hof_rc_only:
     filtered_df = filtered_df.filter(
         pl.col("Notes").str.contains(r"\b(RC|HOF)\b", literal=False)
     )
-
-if "Sport" in df.columns and selected_sports:
-    filtered_df = filtered_df.filter(pl.col("Sport").is_in(selected_sports))
-elif "Sport" in df.columns and not selected_sports:
-    filtered_df = filtered_df.head(0)
 
 if selected_tags:
     tag_conditions = [
@@ -306,97 +314,121 @@ total_entries = (
     int(filtered_df["Qty"].sum()) if "Qty" in filtered_df.columns else len(filtered_df)
 )
 total_val = (
-    filtered_df["Total Value_Num"].sum()
+    float(filtered_df["Total Value_Num"].sum())
     if "Total Value_Num" in filtered_df.columns
     else 0.0
 )
 
-# --- AUTOMATED SET NAME & ENTIRE COLLECTION INQUIRY GENERATOR ---
+all_sports_entries = (
+    int(base_in_stock_df["Qty"].sum())
+    if "Qty" in base_in_stock_df.columns
+    else len(base_in_stock_df)
+)
+all_sports_val = (
+    float(base_in_stock_df["Total Value_Num"].sum())
+    if "Total Value_Num" in base_in_stock_df.columns
+    else 0.0
+)
+
+# --- ON-DEMAND LOT OR COLLECTION INQUIRY ---
 st.markdown("---")
-st.subheader("💬 Lot or Collection Inquiry")
+with st.expander("💬 Lot or Collection Inquiry", expanded=False):
+    set_summary_map = {}
+    choice_to_set_name = {}
 
-ALL_KEY = "Entire Collection (All)"
-set_summary_map = {}
-choice_to_set_name = {}
-
-if len(filtered_df) > 0 and "Set Name" in filtered_df.columns:
-    grouped_sets = (
-        filtered_df.filter(pl.col("Set Name") != "")
-        .group_by("Set Name")
-        .agg(
-            [
-                pl.col("Qty").sum().alias("set_qty"),
-                pl.col("Total Value_Num").sum().alias("set_val"),
-            ]
+    if len(filtered_df) > 0 and "Set Name" in filtered_df.columns:
+        grouped_sets = (
+            filtered_df.filter(pl.col("Set Name") != "")
+            .group_by("Set Name")
+            .agg(
+                [
+                    pl.col("Qty").sum().alias("set_qty"),
+                    pl.col("Total Value_Num").sum().alias("set_val"),
+                ]
+            )
+            .sort("Set Name")
         )
-        .sort("Set Name")
+
+        for row in grouped_sets.iter_rows(named=True):
+            s_name = row["Set Name"]
+            s_qty = int(row["set_qty"])
+            s_val = float(row["set_val"])
+            label = f"Set Name : {s_name} ({s_qty:,} cards — ${s_val:,.2f})"
+            set_summary_map[label] = label
+            choice_to_set_name[label] = s_name
+
+    inquiry_choices = []
+
+    if selected_sport and selected_sport != "All":
+        current_sport_label = (
+            f"Current {selected_sport} Selection ({total_entries:,} cards — ${total_val:,.2f})"
+        )
+        choice_to_set_name[current_sport_label] = None
+        inquiry_choices.append(current_sport_label)
+
+    all_sports_label = (
+        f"Entire Collection — All Sports ({all_sports_entries:,} cards — ${all_sports_val:,.2f})"
+    )
+    choice_to_set_name[all_sports_label] = None
+    inquiry_choices.append(all_sports_label)
+
+    inquiry_choices.extend(list(set_summary_map.keys()))
+
+    inq_col1, inq_col2 = st.columns([2, 1])
+    with inq_col1:
+        selected_choice = st.selectbox(
+            "Select Set, Current Sport, or Entire Collection (All Sports):",
+            options=inquiry_choices,
+        )
+    with inq_col2:
+        inquiry_action = st.radio(
+            "Action:",
+            options=["Request Hold", "Make Cash Offer"],
+            horizontal=True,
+        )
+
+    offer_text = ""
+    if inquiry_action == "Make Cash Offer":
+        offer_amount = st.text_input(
+            "Your Offer (optional, e.g. $65 or $1,200):",
+            value="",
+        ).strip()
+        if offer_amount:
+            offer_text = f" My offer is {offer_amount}."
+
+    if selected_choice == all_sports_label:
+        target_desc = all_sports_label
+    elif selected_choice in set_summary_map:
+        target_desc = set_summary_map[selected_choice]
+    else:
+        target_desc = selected_choice
+
+    if inquiry_action == "Request Hold":
+        generated_dm = (
+            f"Hi Luis , interested in placing a hold on {target_desc} . "
+            f"Let me know if it's available"
+        )
+    else:
+        generated_dm = (
+            f"Hi Luis , interested in {target_desc} .{offer_text} "
+            f"Let me know if it's available"
+        )
+
+    st.text_area(
+        "Copy and paste this message to send on Facebook:",
+        value=generated_dm,
+        height=80,
     )
 
-    for row in grouped_sets.iter_rows(named=True):
-        s_name = row["Set Name"]
-        s_qty = int(row["set_qty"])
-        s_val = float(row["set_val"])
-        label = f"Set Name : {s_name} ({s_qty:,} cards — ${s_val:,.2f})"
-        set_summary_map[label] = label
-        choice_to_set_name[label] = s_name
-
-all_label = f"{ALL_KEY} ({total_entries:,} cards — ${total_val:,.2f})"
-choice_to_set_name[all_label] = None
-inquiry_choices = [all_label] + list(set_summary_map.keys())
-
-inq_col1, inq_col2 = st.columns([2, 1])
-with inq_col1:
-    selected_choice = st.selectbox(
-        "Select Set or Entire Collection:",
-        options=inquiry_choices,
-    )
-with inq_col2:
-    inquiry_action = st.radio(
-        "Action:",
-        options=["Request Hold", "Make Cash Offer"],
-        horizontal=True,
+    selected_set_name = choice_to_set_name.get(selected_choice)
+    active_fb_url = (
+        SET_MARKETPLACE_URLS.get(selected_set_name, DEFAULT_FB_MARKETPLACE_URL).strip()
+        if selected_set_name
+        else DEFAULT_FB_MARKETPLACE_URL.strip()
     )
 
-offer_text = ""
-if inquiry_action == "Make Cash Offer":
-    offer_amount = st.text_input(
-        "Your Offer (optional, e.g. $65 or $1,200):",
-        value="",
-    ).strip()
-    if offer_amount:
-        offer_text = f" My offer is {offer_amount}."
-
-if selected_choice == all_label:
-    target_desc = f"Entire Collection (All) ({total_entries:,} cards — ${total_val:,.2f})"
-else:
-    target_desc = set_summary_map[selected_choice]
-
-if inquiry_action == "Request Hold":
-    generated_dm = (
-        f"Hi Luis , interested in placing a hold on {target_desc} . "
-        f"Let me know if it's available"
-    )
-else:
-    generated_dm = (
-        f"Hi Luis , interested in {target_desc} .{offer_text} "
-        f"Let me know if it's available"
-    )
-
-st.text_area(
-    "Copy and paste this message to send on Facebook:",
-    value=generated_dm,
-    height=80,
-)
-
-selected_set_name = choice_to_set_name.get(selected_choice)
-active_fb_url = (
-    SET_MARKETPLACE_URLS.get(selected_set_name, DEFAULT_FB_MARKETPLACE_URL).strip()
-    if selected_set_name
-    else DEFAULT_FB_MARKETPLACE_URL.strip()
-)
-
-if active_fb_url:
-    st.link_button("Open Facebook Marketplace Listing", active_fb_url)
+    if active_fb_url:
+        st.link_button("Open Facebook Marketplace Listing", active_fb_url)
 
 # --- MAIN INVENTORY VIEW & METRICS ---
 st.markdown("---")
